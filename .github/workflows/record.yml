@@ -53,6 +53,7 @@ jobs:
           pip install uv
 
       - name: Record until the LIVE ends or the runner limit approaches
+        timeout-minutes: 320
         env:
           USERNAME: ${{ inputs.username }}
           COOKIES_JSON: ${{ secrets.TIKTOK_COOKIES_JSON }}
@@ -74,7 +75,7 @@ jobs:
           uv run --python 3.11 python src/main.py \
             -user "$USERNAME" \
             -mode manual \
-            -duration 20400 \
+            -duration 18000 \
             -output "$RUTA_PRINCIPAL/recordings" \
             -no-update-check
 
