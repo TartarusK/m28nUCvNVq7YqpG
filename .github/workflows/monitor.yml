@@ -59,7 +59,7 @@ jobs:
               if item['live']:
                   user = item['username'].lower()
                   
-                  if any(user in titulo for titulo in activos):
+                  if any(titulo == f"grabando a @{user}" or f"@{user}" in titulo.split() for titulo in activos):
                       print(f"✅ Skipping @{item['username']} - ¡Ya hay una grabación activa o en cola!")
                   else:
                       print(f"🚀 Dispatching recorder for @{item['username']}")

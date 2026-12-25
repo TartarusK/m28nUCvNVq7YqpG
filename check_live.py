@@ -43,7 +43,14 @@ async def check(username: str) -> Result:
 
 
 async def main(users: list[str]) -> int:
-    results = await asyncio.gather(*(check(user) for user in users))
+    seen: set[str] = set()
+    clean_users: list[str] = []
+    for raw in users:
+        cleaned = raw.lstrip("@").strip()
+        if cleaned and cleaned.lower() not in seen:
+            seen.add(cleaned.lower())
+            clean_users.append(cleaned)
+    results = await asyncio.gather(*(check(user) for user in clean_users))
     print(json.dumps([asdict(item) for item in results], ensure_ascii=False))
     return 0 if any(item.live for item in results) else 1
 

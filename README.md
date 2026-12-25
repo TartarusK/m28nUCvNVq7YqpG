@@ -33,9 +33,22 @@ Copia estos archivos y configura:
 |---|---|---|
 | Variable de repositorio | `TIKTOK_USERS` | Lista separada por comas, por ejemplo `usuario_a,usuario_b` |
 | Variable de repositorio | `DRIVE_REMOTE_PATH` | `gdrive:tiktok-live` o una ruta equivalente del remote |
+| Variable de repositorio *(opcional)* | `ARCHIVE_TIMEZONE` | Zona horaria IANA para las fechas/horas (ej. `America/Mexico_City`). Si se omite, se usa `UTC` |
 | Secret de repositorio | `RCLONE_CONFIG_B64` | Configuración `rclone.conf` codificada en Base64 |
 
 Después habilita Actions y ejecuta manualmente **Monitor TikTok LIVE** una vez para probarlo.
+
+### Organización automática en Google Drive
+
+Las grabaciones nuevas se reparan de forma segura con FFmpeg (sin borrar el original si la reparación falla) y se suben automáticamente con formato `DD-MM-YYYY` en:
+
+```text
+tiktok-live/@usuario/2026/12-Diciembre/25-12-2026_17-41-19_usuario.mp4
+```
+
+Para ordenar grabaciones antiguas que ya estén sueltas en la raíz de `tiktok-live`, ejecuta manualmente el workflow **Organize Google Drive Archive** en la pestaña **Actions**:
+1. Primero déjalo con **`dry_run: true`** (por defecto) para ver una vista previa exacta en el resumen del workflow sin mover ningún archivo.
+2. Cuando confirmes que las rutas son correctas, vuelve a ejecutarlo con **`dry_run: false`** para mover los archivos directo en los servidores de Google Drive (sin descargar ni volver a subir nada).
 
 ### Configurar Google Drive con rclone
 

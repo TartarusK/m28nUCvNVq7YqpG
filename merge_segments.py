@@ -6,13 +6,15 @@ import argparse
 import subprocess
 from pathlib import Path
 
+from archive_naming import extract_sort_datetime
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    files = sorted(args.directory.glob("*.mp4"))
+    files = sorted(args.directory.glob("*.mp4"), key=extract_sort_datetime)
     if len(files) < 2:
         raise SystemExit("Need at least two MP4 files")
     manifest = args.directory / ".concat.txt"
