@@ -147,8 +147,9 @@ class ProcessRecordingsTests(unittest.TestCase):
 
 
 class OrganizeDriveTests(unittest.TestCase):
-    def test_plan_moves_skips_unrecognized_and_existing(self) -> None:
+    def test_plan_moves_skips_unrecognized_and_existing_and_handles_flv_pair(self) -> None:
         root_files = [
+            "TK_daily_esther._.0_2026.12.25_17-41-19_flv.mp4",
             "TK_daily_esther._.0_2026.12.25_17-41-19.mp4",
             "TK_silviaasoto.__2026.12.24_22-00-35.mp4",
             "notas_personales.txt",
@@ -164,8 +165,89 @@ class OrganizeDriveTests(unittest.TestCase):
             by_name["TK_daily_esther._.0_2026.12.25_17-41-19.mp4"].target_rel,
             "@daily_esther._.0/2026/12-Diciembre/25-12-2026_17-41-19_daily_esther._.0.mp4",
         )
+        self.assertEqual(by_name["TK_daily_esther._.0_2026.12.25_17-41-19_flv.mp4"].action, "move")
+        self.assertEqual(
+            by_name["TK_daily_esther._.0_2026.12.25_17-41-19_flv.mp4"].target_rel,
+            "@daily_esther._.0/2026/12-Diciembre/25-12-2026_17-41-19_daily_esther._.0_flv.mp4",
+        )
         self.assertEqual(by_name["TK_silviaasoto.__2026.12.24_22-00-35.mp4"].action, "skip_exists")
         self.assertEqual(by_name["notas_personales.txt"].action, "skip_unrecognized")
+
+    def test_execute_plans_via_rc_creates_dirs_before_moving_and_handles_errors(self) -> None:
+        import json
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        events: list[tuple[str, dict[str, object]]] = []
+        lock = threading.Lock()
+
+        class FakeRcloneRC(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                pass
+
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                with lock:
+                    events.append((self.path, payload))
+
+                if self.path == "/operations/movefile" and payload.get("srcRemote") == "fail.mp4":
+                    body = json.dumps({"error": "simulated drive error"}).encode("utf-8")
+                    self.send_response(500)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+
+                body = b"{}"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), FakeRcloneRC)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            plans = [
+                organize_drive.MovePlan(
+                    "a.mp4", "@u1/2026/12-Diciembre/25-12-2026_10-00-00_u1.mp4", "move"
+                ),
+                organize_drive.MovePlan(
+                    "b.mp4", "@u1/2026/12-Diciembre/25-12-2026_11-00-00_u1.mp4", "move"
+                ),
+                organize_drive.MovePlan(
+                    "fail.mp4", "@u2/2026/11-Noviembre/01-11-2026_09-00-00_u2.mp4", "move"
+                ),
+                organize_drive.MovePlan("note.txt", "", "skip_unrecognized", "skip"),
+            ]
+            results = organize_drive.execute_plans_via_rc(
+                "gdrive:tiktok-live/",
+                plans,
+                rc_base_url=f"http://127.0.0.1:{port}",
+                workers=3,
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        # Verify all mkdir calls happened BEFORE any movefile call
+        paths = [ev[0] for ev in events]
+        mkdir_indices = [i for i, p in enumerate(paths) if p == "/operations/mkdir"]
+        move_indices = [i for i, p in enumerate(paths) if p == "/operations/movefile"]
+        self.assertEqual(len(mkdir_indices), 2)
+        self.assertEqual(len(move_indices), 3)
+        self.assertLess(max(mkdir_indices), min(move_indices))
+
+        by_src = {r.source_name: r for r in results}
+        self.assertEqual(by_src["a.mp4"].action, "move")
+        self.assertEqual(by_src["b.mp4"].action, "move")
+        self.assertEqual(by_src["fail.mp4"].action, "error")
+        self.assertIn("simulated drive error", by_src["fail.mp4"].detail)
+        self.assertEqual(by_src["note.txt"].action, "skip_unrecognized")
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ on:
 jobs:
   organize:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
 
     steps:
       - name: Checkout repository
@@ -47,7 +47,7 @@ jobs:
         run: |
           REMOTE_PATH="${DRIVE_REMOTE_PATH:-gdrive:tiktok-live}"
           if [ "$DRY_RUN" = "false" ]; then
-            python3 organize_drive.py --remote-path "$REMOTE_PATH" --apply
+            python3 -u organize_drive.py --remote-path "$REMOTE_PATH" --apply
           else
-            python3 organize_drive.py --remote-path "$REMOTE_PATH"
+            python3 -u organize_drive.py --remote-path "$REMOTE_PATH"
           fi
