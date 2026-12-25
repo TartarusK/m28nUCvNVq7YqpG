@@ -79,36 +79,40 @@ jobs:
             -output "$RUTA_PRINCIPAL/recordings" \
             -no-update-check
 
-      - name: Repair Corrupted MP4 with FFmpeg
+      - name: Repair Corrupted MP4 and Organize for Drive
         if: always()
+        env:
+          USERNAME: ${{ inputs.username }}
+          ARCHIVE_TIMEZONE: ${{ vars.ARCHIVE_TIMEZONE }}
         run: |
-          cd recordings
-          for file in *.mp4; do
-            # Verifica que el archivo exista para evitar errores
-            if [ -f "$file" ]; then
-              echo "🛠️ Reparando índice de: $file"
-              # Renombramos el original temporalmente
-              mv "$file" "corrupto_$file"
-              # Usamos FFmpeg para copiar el video/audio ignorando errores y creando un índice nuevo y limpio
-              ffmpeg -err_detect ignore_err -i "corrupto_$file" -c copy "$file" || true
-              # Borramos el archivo corrupto para no gastar espacio
-              rm "corrupto_$file"
-            fi
-          done
+          python3 process_recordings.py \
+            --input-dir recordings \
+            --output-dir staged \
+            --username "$USERNAME"
 
       - name: Upload to Google Drive
         if: always()
+        env:
+          DRIVE_REMOTE_PATH: ${{ vars.DRIVE_REMOTE_PATH }}
         run: |
-          rclone copy recordings/ gdrive:tiktok-live \
-            --progress \
-            --transfers 4 \
-            --checkers 8 \
-            --ignore-existing
+          REMOTE_PATH="${DRIVE_REMOTE_PATH:-gdrive:tiktok-live}"
+          if [ -d staged ] && [ -n "$(find staged -type f -print -quit)" ]; then
+            rclone copy staged/ "$REMOTE_PATH" \
+              --progress \
+              --transfers 4 \
+              --checkers 8 \
+              --ignore-existing
+          else
+            echo "ℹ️ No hay grabaciones procesadas para subir a Google Drive."
+          fi
 
       - name: Retain short-lived recovery artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tiktok-recording-${{ inputs.username }}-${{ github.run_id }}
-          path: recordings/*.mp4
+          path: |
+            staged/**/*.mp4
+            staged/**/*.flv
           retention-days: 1
+          if-no-files-found: ignore

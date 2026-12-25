@@ -1,0 +1,53 @@
+name: Organize Google Drive Archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Solo simular (vista previa sin mover ningún archivo)'
+        required: true
+        default: true
+        type: boolean
+      timezone:
+        description: 'Zona horaria opcional (ej. America/Mexico_City). Vacío = usar variable ARCHIVE_TIMEZONE o UTC'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  organize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Rclone
+        run: |
+          sudo -v ; curl https://rclone.org/install.sh | sudo bash
+
+      - name: Setup Rclone Configuration
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONFIG_B64 }}
+        run: |
+          mkdir -p ~/.config/rclone
+          echo "$RCLONE_CONF" | base64 --decode > ~/.config/rclone/rclone.conf
+
+      - name: Organize existing files in Google Drive
+        env:
+          DRIVE_REMOTE_PATH: ${{ vars.DRIVE_REMOTE_PATH }}
+          ARCHIVE_TIMEZONE: ${{ inputs.timezone || vars.ARCHIVE_TIMEZONE }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          REMOTE_PATH="${DRIVE_REMOTE_PATH:-gdrive:tiktok-live}"
+          if [ "$DRY_RUN" = "false" ]; then
+            python3 organize_drive.py --remote-path "$REMOTE_PATH" --apply
+          else
+            python3 organize_drive.py --remote-path "$REMOTE_PATH"
+          fi
